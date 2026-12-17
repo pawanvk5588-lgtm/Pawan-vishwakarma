@@ -1,0 +1,6 @@
+{
+  "name": "Free Fire Advance",
+  "description": "3D tactical battle royale shooter with multiplayer drop zones, custom character skins, squad voice chat, and server-verified anti-cheat protection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

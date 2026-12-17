@@ -1,0 +1,285 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSkin(skinId) {
+      return skinId in ['blaze', 'frost', 'phantom', 'viper', 'vanguard'];
+    }
+
+    function isValidWeapon(weaponId) {
+      return weaponId in ['ak47', 'mp5', 'awm', 'm1014'];
+    }
+
+    function isValidPlayerProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.callsign is string && data.callsign.size() >= 2 && data.callsign.size() <= 24 &&
+             data.equippedSkinId is string && isValidSkin(data.equippedSkinId) &&
+             data.unlockedSkins is list && data.unlockedSkins.size() >= 1 && data.unlockedSkins.size() <= 10 &&
+             data.unlockedSkins[0] is string &&
+             data.equippedWeaponId is string && isValidWeapon(data.equippedWeaponId) &&
+             data.bpCoins is int && data.bpCoins >= 0 && data.bpCoins <= 10000000 &&
+             data.rankPoints is int && data.rankPoints >= 0 && data.rankPoints <= 1000000 &&
+             data.matchesPlayed is int && data.matchesPlayed >= 0 && data.matchesPlayed <= 1000000 &&
+             data.wins is int && data.wins >= 0 && data.wins <= data.matchesPlayed &&
+             data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 5000000 &&
+             data.trustScore is int && data.trustScore >= 0 && data.trustScore <= 100 &&
+             data.antiCheatStatus in ['VERIFIED', 'CAUTION', 'FLAGGED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSecurityEvent(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.eventType in ['INTEGRITY_SCAN', 'SPEED_GUARD', 'RATE_GUARD', 'TAMPER_CHECK'] &&
+             data.severity in ['CLEAR', 'WARNING', 'BLOCKED'] &&
+             data.details is string && data.details.size() >= 1 && data.details.size() <= 240 &&
+             data.trustDelta is int && data.trustDelta >= -50 && data.trustDelta <= 20 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidMatchRoom(data) {
+      return data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 12 &&
+             data.mode in ['SOLO_BR', 'SQUAD_BR', 'CLASH_4V4'] &&
+             data.mapName in ['Bermuda Ridge', 'Neon Peak'] &&
+             data.status in ['waiting', 'dropping', 'active', 'finished'] &&
+             data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 50 &&
+             data.playerCount is int && data.playerCount >= 1 && data.playerCount <= data.maxPlayers &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.memberUids[0] is string &&
+             data.zoneRadius is number && data.zoneRadius >= 0 && data.zoneRadius <= 350 &&
+             (!('winnerId' in data) || (data.winnerId is string && data.winnerId.size() <= 128)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMatchPlayerState(data) {
+      return data.matchId is string && data.matchId.size() >= 1 && data.matchId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.callsign is string && data.callsign.size() >= 2 && data.callsign.size() <= 24 &&
+             data.skinId is string && isValidSkin(data.skinId) &&
+             data.weaponId is string && isValidWeapon(data.weaponId) &&
+             data.x is number && data.x >= -300 && data.x <= 300 &&
+             data.y is number && data.y >= -10 && data.y <= 250 &&
+             data.z is number && data.z >= -300 && data.z <= 300 &&
+             data.yaw is number && data.yaw >= -720 && data.yaw <= 720 &&
+             data.hp is int && data.hp >= 0 && data.hp <= 100 &&
+             data.armor is int && data.armor >= 0 && data.armor <= 100 &&
+             data.kills is int && data.kills >= 0 && data.kills <= 50 &&
+             data.alive is bool &&
+             data.voiceActive is bool &&
+             data.voiceMuted is bool &&
+             data.seq is int && data.seq >= 0 && data.seq <= 10000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMatchComm(data) {
+      return data.matchId is string && data.matchId.size() >= 1 && data.matchId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.callsign is string && data.callsign.size() >= 2 && data.callsign.size() <= 24 &&
+             data.calloutType in ['PING', 'ENEMY', 'MEDKIT', 'DROP', 'VOICE_JOIN'] &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 140 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // 3. Player Profile Collection (Owner-isolated)
+    match /players/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'callsign', 'equippedSkinId', 'unlockedSkins',
+                         'equippedWeaponId', 'bpCoins', 'rankPoints', 'matchesPlayed',
+                         'wins', 'totalKills', 'trustScore', 'antiCheatStatus',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'callsign', 'equippedSkinId', 'unlockedSkins',
+                         'equippedWeaponId', 'bpCoins', 'rankPoints', 'matchesPlayed',
+                         'wins', 'totalKills', 'trustScore', 'antiCheatStatus',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPlayerProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidPlayerProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'callsign', 'equippedSkinId', 'unlockedSkins',
+                           'equippedWeaponId', 'bpCoins', 'rankPoints',
+                           'matchesPlayed', 'wins', 'totalKills',
+                           'trustScore', 'antiCheatStatus', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // Anti-cheat security audit logs (owner-isolated)
+      match /security_events/{eventId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(eventId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'eventType', 'severity', 'details', 'trustDelta', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'eventType', 'severity', 'details', 'trustDelta', 'createdAt'
+                         ]) &&
+                         isValidSecurityEvent(incoming());
+
+        allow update, delete: if false;
+      }
+    }
+
+    // 4. Multiplayer Battle Royale Matches
+    match /matches/{matchId} {
+      allow get: if isSignedIn() && isValidId(matchId);
+      allow list: if isSignedIn() &&
+                     (existing().status == 'waiting' || request.auth.uid in existing().memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(matchId) &&
+                       incoming().hostId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll([
+                         'hostId', 'roomCode', 'mode', 'mapName', 'status',
+                         'maxPlayers', 'playerCount', 'memberUids', 'zoneRadius',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'hostId', 'roomCode', 'mode', 'mapName', 'status',
+                         'maxPlayers', 'playerCount', 'memberUids', 'zoneRadius',
+                         'winnerId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidMatchRoom(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(matchId) &&
+                       existing().status != 'finished' &&
+                       isValidMatchRoom(incoming()) &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action: Player joins an open waiting match
+                         (existing().status == 'waiting' &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'memberUids', 'playerCount', 'updatedAt'
+                          ])) ||
+                         // Action: Host advances match state or zone shrinks
+                         (existing().hostId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status', 'zoneRadius', 'winnerId', 'updatedAt'
+                          ])) ||
+                         // Action: Member finalizes match outcome on victory/elimination
+                         (request.auth.uid in existing().memberUids &&
+                          incoming().status == 'finished' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status', 'winnerId', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(matchId) && existing().hostId == request.auth.uid;
+
+      // Live 3D Player State & Voice Status inside Match
+      match /players/{playerId} {
+        allow get: if isSignedIn() && isValidId(matchId) && isValidId(playerId);
+        allow list: if isSignedIn() && existing().matchId == matchId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(matchId) &&
+                         isValidId(playerId) &&
+                         request.auth.uid == playerId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().matchId == matchId &&
+                         existsAfter(/databases/$(database)/documents/matches/$(matchId)) &&
+                         request.auth.uid in getAfter(/databases/$(database)/documents/matches/$(matchId)).data.memberUids &&
+                         incoming().keys().hasAll([
+                           'matchId', 'userId', 'callsign', 'skinId', 'weaponId',
+                           'x', 'y', 'z', 'yaw', 'hp', 'armor', 'kills', 'alive',
+                           'voiceActive', 'voiceMuted', 'seq', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'matchId', 'userId', 'callsign', 'skinId', 'weaponId',
+                           'x', 'y', 'z', 'yaw', 'hp', 'armor', 'kills', 'alive',
+                           'voiceActive', 'voiceMuted', 'seq', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMatchPlayerState(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(matchId) &&
+                         isValidId(playerId) &&
+                         request.auth.uid == playerId &&
+                         isValidMatchPlayerState(incoming()) &&
+                         incoming().matchId == existing().matchId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().seq >= existing().seq &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'weaponId', 'x', 'y', 'z', 'yaw', 'hp', 'armor',
+                           'kills', 'alive', 'voiceActive', 'voiceMuted', 'seq', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(matchId) && isValidId(playerId) && request.auth.uid == playerId;
+      }
+
+      // Squad Radio Callouts & Voice Channel Pings
+      match /comms/{commId} {
+        allow get: if isSignedIn() && isValidId(matchId) && isValidId(commId);
+        allow list: if isSignedIn() && existing().matchId == matchId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(matchId) &&
+                         isValidId(commId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().matchId == matchId &&
+                         existsAfter(/databases/$(database)/documents/matches/$(matchId)) &&
+                         request.auth.uid in getAfter(/databases/$(database)/documents/matches/$(matchId)).data.memberUids &&
+                         incoming().keys().hasAll([
+                           'matchId', 'userId', 'callsign', 'calloutType', 'message', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'matchId', 'userId', 'callsign', 'calloutType', 'message', 'createdAt'
+                         ]) &&
+                         isValidMatchComm(incoming());
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Player progression, equipped skin/weapon loadout, and anti-cheat trust status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the player." },
+        "callsign": { "type": "string", "description": "In-game combat callsign (2-24 chars)." },
+        "equippedSkinId": { "type": "string", "enum": ["blaze", "frost", "phantom", "viper", "vanguard"] },
+        "unlockedSkins": { "type": "array", "description": "List of unlocked character skin IDs." },
+        "equippedWeaponId": { "type": "string", "enum": ["ak47", "mp5", "awm", "m1014"] },
+        "bpCoins": { "type": "integer", "description": "In-game Battle Points earned from matches." },
+        "rankPoints": { "type": "integer", "description": "Competitive Battle Royale rank points." },
+        "matchesPlayed": { "type": "integer" },
+        "wins": { "type": "integer" },
+        "totalKills": { "type": "integer" },
+        "trustScore": { "type": "integer", "description": "Anti-cheat integrity trust score (0-100)." },
+        "antiCheatStatus": { "type": "string", "enum": ["VERIFIED", "CAUTION", "FLAGGED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "callsign", "equippedSkinId", "unlockedSkins", "equippedWeaponId", "bpCoins", "rankPoints", "matchesPlayed", "wins", "totalKills", "trustScore", "antiCheatStatus", "createdAt", "updatedAt"]
+    },
+    "SecurityEvent": {
+      "title": "SecurityEvent",
+      "description": "Client and server-rule anti-cheat integrity audit event.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["INTEGRITY_SCAN", "SPEED_GUARD", "RATE_GUARD", "TAMPER_CHECK"] },
+        "severity": { "type": "string", "enum": ["CLEAR", "WARNING", "BLOCKED"] },
+        "details": { "type": "string" },
+        "trustDelta": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventType", "severity", "details", "trustDelta", "createdAt"]
+    },
+    "MatchRoom": {
+      "title": "MatchRoom",
+      "description": "Multiplayer battle royale match lobby and live zone state.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string" },
+        "roomCode": { "type": "string" },
+        "mode": { "type": "string", "enum": ["SOLO_BR", "SQUAD_BR", "CLASH_4V4"] },
+        "mapName": { "type": "string", "enum": ["Bermuda Ridge", "Neon Peak"] },
+        "status": { "type": "string", "enum": ["waiting", "dropping", "active", "finished"] },
+        "maxPlayers": { "type": "integer" },
+        "playerCount": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "zoneRadius": { "type": "number" },
+        "winnerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "roomCode", "mode", "mapName", "status", "maxPlayers", "playerCount", "memberUids", "zoneRadius", "createdAt", "updatedAt"]
+    },
+    "MatchPlayerState": {
+      "title": "MatchPlayerState",
+      "description": "Live 3D coordinates, combat vitals, skin, voice indicator, and anti-cheat sequence for a match participant.",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string" },
+        "userId": { "type": "string" },
+        "callsign": { "type": "string" },
+        "skinId": { "type": "string", "enum": ["blaze", "frost", "phantom", "viper", "vanguard"] },
+        "weaponId": { "type": "string", "enum": ["ak47", "mp5", "awm", "m1014"] },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
+        "yaw": { "type": "number" },
+        "hp": { "type": "integer" },
+        "armor": { "type": "integer" },
+        "kills": { "type": "integer" },
+        "alive": { "type": "boolean" },
+        "voiceActive": { "type": "boolean" },
+        "voiceMuted": { "type": "boolean" },
+        "seq": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "userId", "callsign", "skinId", "weaponId", "x", "y", "z", "yaw", "hp", "armor", "kills", "alive", "voiceActive", "voiceMuted", "seq", "createdAt", "updatedAt"]
+    },
+    "MatchComm": {
+      "title": "MatchComm",
+      "description": "In-match squad tactical radio callout or voice channel ping.",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string" },
+        "userId": { "type": "string" },
+        "callsign": { "type": "string" },
+        "calloutType": { "type": "string", "enum": ["PING", "ENEMY", "MEDKIT", "DROP", "VOICE_JOIN"] },
+        "message": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "userId", "callsign", "calloutType", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/players/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Per-user player profile, character skins, and anti-cheat trust score."
+    },
+    "/players/{userId}/security_events/{eventId}": {
+      "schema": { "$ref": "#/entities/SecurityEvent" },
+      "description": "Anti-cheat integrity scan and guard history for the user."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRoom" },
+      "description": "Multiplayer battle royale match rooms."
+    },
+    "/matches/{matchId}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/MatchPlayerState" },
+      "description": "Live 3D player state, combat vitals, and voice state inside a match."
+    },
+    "/matches/{matchId}/comms/{commId}": {
+      "schema": { "$ref": "#/entities/MatchComm" },
+      "description": "Squad tactical voice/radio callouts inside a match."
+    }
+  }
+}
